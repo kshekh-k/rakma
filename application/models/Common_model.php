@@ -330,6 +330,179 @@ class Common_model extends CI_Model {
                 return $this->db->get()->result_array();
         }
 
+        public function getPendingPaymentUsers($id = '') {
+                $this->db->select('users.*');
+                $this->db->select('r.phone as ref_phone, r.first_name as ref_first_name, r.middle_name as ref_middle_name, r.last_name as ref_last_name');
+                $this->db->select('department.name as department_name');
+                $this->db->select('service.name as service_name');
+                $this->db->select('selected_plan.id as selected_plan_id, selected_plan.name as selected_plan_name, selected_plan.price as selected_plan_price, selected_plan.type as selected_plan_type');
+                $this->db->select('state.name as state');
+                $this->db->select("
+                CASE
+                WHEN users.district REGEXP '^[0-9]+$' THEN district.name
+                ELSE users.district
+                END as district
+                ", false);
+                $this->db->select('office_state.name as office_state');
+                $this->db->select("
+                CASE
+                WHEN users.office_district REGEXP '^[0-9]+$' THEN post_district.name
+                ELSE users.office_district
+                END as office_district
+                ", false);
+
+                if (!empty($id)) {
+                        $this->db->where('users.id', $id);
+                }
+
+                $this->db->where('users.role', 'User');
+                $this->db->where('users.membership_id', 0);
+                $this->db->where('users.verify !=', '2');
+
+                $this->db->join('users as r', 'r.phone = users.ref_mobile', 'left');
+                $this->db->join('department', 'department.id = users.name_of_diparment', 'left');
+                $this->db->join('service', 'service.id = users.service_category', 'left');
+                $this->db->join('membership as selected_plan', 'selected_plan.id = users.membership_price', 'left');
+                $this->db->join('state', 'state.id = users.state', 'left');
+                $this->db->join('district', 'district.id = users.district', 'left');
+                $this->db->join('state as office_state', 'office_state.id = users.office_state', 'left');
+                $this->db->join('district as post_district', 'post_district.id = users.office_district', 'left');
+                $this->db->from('users');
+                $this->db->order_by('users.id', 'DESC');
+
+                if (empty($id)) {
+                        return $this->db->get()->result_array();
+                }
+
+                return $this->db->get()->row_array();
+        }
+
+        public function countPendingPaymentUsers() {
+                $this->db->from('users');
+                $this->db->where('role', 'User');
+                $this->db->where('membership_id', 0);
+                $this->db->where('verify !=', '2');
+                return $this->db->count_all_results();
+        }
+
+        public function allocate_membership_from_payment($user_id, $membership_plan_id, $payment_id, $paymentRes, $extra_userdata = array()) {
+                $payment_id = trim((string) $payment_id);
+                $user_id = (int) $user_id;
+                $membership_plan_id = (int) $membership_plan_id;
+
+                if ($user_id <= 0 || $membership_plan_id <= 0 || $payment_id === '' || !is_array($paymentRes)) {
+                        return array('status' => false, 'msg' => 'Invalid payment or user details.');
+                }
+
+                $user = $this->getSingleRecordByFieldName(array('id' => $user_id, 'role' => 'User'), 'users');
+                if (!$user) {
+                        return array('status' => false, 'msg' => 'Member record not found.');
+                }
+
+                if ((int) $user['membership_id'] > 0) {
+                        return array('status' => false, 'msg' => 'Membership is already allocated for this member.');
+                }
+
+                $existingTxn = $this->getSingleRecordByFieldName(array('payment_id' => $payment_id), 'transaction');
+                if ($existingTxn) {
+                        return array('status' => false, 'already_processed' => true, 'msg' => 'This Payment ID has already been used.');
+                }
+
+                $plan = $this->getSingleRecordByFieldName(array('id' => $membership_plan_id), 'membership');
+                if (!$plan) {
+                        return array('status' => false, 'msg' => 'Selected membership plan not found.');
+                }
+
+                $paymentstatus = isset($paymentRes['status']) ? $paymentRes['status'] : '';
+                if (!in_array($paymentstatus, array('authorized', 'captured'), true)) {
+                        return array('status' => false, 'msg' => 'Invalid payment status from gateway.');
+                }
+
+                $paidAmount = isset($paymentRes['amount']) ? ((float) $paymentRes['amount'] / 100) : 0;
+                if ((float) $paidAmount !== (float) $plan['price']) {
+                        return array(
+                                'status' => false,
+                                'msg'    => 'Payment amount mismatch. Gateway shows Rs. ' . $paidAmount . ', selected plan requires Rs. ' . $plan['price'] . '.'
+                        );
+                }
+
+                $fullName = trim($user['first_name'] . ' ' . $user['middle_name'] . ' ' . $user['last_name']);
+                $phone = !empty($paymentRes['contact']) ? $paymentRes['contact'] : $user['phone'];
+                $membership_date = current_date();
+                $type = ($plan['id'] == 3 || $plan['type'] === 'Lifetime') ? 'Lifetime' : 'Join';
+
+                $txnInsert = array(
+                        'active_m_t'     => 'Active',
+                        'payment_id'     => $payment_id,
+                        'price'          => $paidAmount,
+                        'membership_id'  => $plan['id'],
+                        'user_id'        => $user_id,
+                        'payment_status' => ($paymentstatus === 'captured') ? 'Complete' : 'Authorized',
+                        'type'           => 'Membership_Join',
+                        'name'           => $fullName,
+                        'mobile'         => $phone,
+                        'payment_date'   => $membership_date,
+                );
+
+                $membershipInsert = array(
+                        'price'                  => $plan['price'],
+                        'membership_id'          => $plan['id'],
+                        'user_id'                => $user_id,
+                        'membership_status'      => 'Active',
+                        'type'                   => $type,
+                        'membership_date'        => $membership_date,
+                        'membership_expiry_date' => ($type === 'Lifetime') ? NULL : date('Y-m-d H:i:s', strtotime('+2 years', strtotime($membership_date))),
+                );
+
+                $this->db->trans_start();
+
+                $txn_data_id = $this->insert('transaction', $txnInsert);
+                $user_membership_id = $this->insert('user_membership', $membershipInsert);
+
+                $userUpdate = is_array($extra_userdata) ? sanitize_member_identity_fields($extra_userdata) : array();
+                unset($userUpdate['id'], $userUpdate['role']);
+                $userUpdate['membership_id']        = $user_membership_id;
+                $userUpdate['payment_id']           = $payment_id;
+                $userUpdate['membership_price']     = $plan['id'];
+                $userUpdate['membership_join_date'] = date('Y-m-d', strtotime($membership_date));
+                $userUpdate['status']               = '1';
+                $userUpdate['verify']               = ($type === 'Lifetime') ? '0' : '1';
+                $this->update($user_id, $userUpdate, 'users');
+
+                $this->db->trans_complete();
+
+                if ($this->db->trans_status() === FALSE || !$txn_data_id || !$user_membership_id) {
+                        return array('status' => false, 'msg' => 'Database error while allocating membership.');
+                }
+
+                if ($paymentstatus === 'captured') {
+                        $this->update($txn_data_id, array('payment_status' => 'Complete'), 'transaction');
+                } else {
+                        $capture = capture($payment_id, $paidAmount);
+                        if ($capture) {
+                                $this->update($txn_data_id, array('payment_status' => 'Complete'), 'transaction');
+                        } else {
+                                return array(
+                                        'status'             => true,
+                                        'capture_warning'    => true,
+                                        'user_id'            => $user_id,
+                                        'user_membership_id' => $user_membership_id,
+                                        'txn_id'             => $txn_data_id,
+                                        'msg'                => 'Membership allocated, but gateway auto-capture returned pending. Please verify capture in Transaction Manager for Payment ID: ' . $payment_id . '.'
+                                );
+                        }
+                }
+
+                return array(
+                        'status'             => true,
+                        'capture_warning'    => false,
+                        'user_id'            => $user_id,
+                        'user_membership_id' => $user_membership_id,
+                        'txn_id'             => $txn_data_id,
+                        'msg'                => 'Payment confirmed and membership allocated successfully.'
+                );
+        }
+
 
         public function getAllUsersByCondtion($where) {
 

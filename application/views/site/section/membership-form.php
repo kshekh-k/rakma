@@ -4,6 +4,7 @@
  
 
 <form id="register__form" action="<?php echo base_url('/register/save'); ?>" method="post" enctype='multipart/form-data'>
+    <input type="hidden" name="saved_user_id" id="saved_user_id" value="">
     <!-- General Information -->
     <div class="bg-gray-50 p-3 xs:p-8 lg:py-20 lg:px-10">
  
@@ -204,20 +205,10 @@
                     </ol>
                 </div>
             </div>
-            <div class="pt-10 flex justify-center">
-                <?php $date_now = date("Y-m-d"); // this format is string comparable
-
-           /* if ($date_now > '2025-5-20') { ?>
-                <button type="button" onclick=" alert('Membership is closed on 23-9-2024 after 12 PM');" class="rounded flex justify-center items-center font-medium text-white tracking-wider uppercase bg-primary hover:bg-secondary shadow-md py-4 w-56">Submit</button>
-         <?php }else { ?>
-             <button type="submit" id="rzp-button1" class="rounded flex justify-center items-center font-medium text-white tracking-wider uppercase bg-primary hover:bg-secondary shadow-md py-4 w-56">Submit</button>
-         <?php } */ ?>
-
-
-         <button type="submit" id="rzp-button1" class="rounded flex justify-center items-center font-medium text-white tracking-wider uppercase bg-primary hover:bg-secondary shadow-md py-4 w-56">Submit</button>
-               
-
-
+            <div id="save_draft_alert" class="mt-6"></div>
+            <div class="pt-6 flex flex-col xs:flex-row flex-wrap justify-center items-center gap-4">
+                <button type="button" id="save-draft-btn" class="rounded flex justify-center items-center font-medium text-white tracking-wider uppercase bg-blues hover:bg-secondary shadow-md py-4 px-6 w-56">Save</button>
+                <button type="submit" id="rzp-button1" class="rounded flex justify-center items-center font-medium text-white tracking-wider uppercase bg-primary hover:bg-secondary shadow-md py-4 px-6 w-56">Submit &amp; Pay</button>
             </div>
         </div>
     </div>
@@ -282,54 +273,85 @@ function populateDistrictOptions(districts) {
 }
 
 </script> 
-<script type = "text/javascript" > $("#register__form").submit(function() {
-    event.preventDefault();
+<script type = "text/javascript" >
+function saveRegistrationData(openPaymentAfterSave) {
     var checkFields = required();
-    if(checkFields) {
-        var ref_name = $('#ref_name_hidden').val();
-        var ref_mobile = $('#ref_mobile_hidden').val();
-        var membership_id = $('input[name="membership_plan"]:checked').data('id');
-        var formData = new FormData(this);
-        formData.append('ref_name', ref_name);
-        formData.append('ref_mobile', ref_mobile);
-        formData.append('membership_id', membership_id);
-
-        $.ajax({
-            type: "POST",
-            url: $('#register__form').attr('action'),
-            data:formData,
-            cache:false,
-            contentType: false,
-            processData: false,
-            dataType: "json",
-            success: function(data) {
-                if(data.status == true) {
-                    // if(data.islifetime == true)
-                    // {
-                    //     alert(data.msg);
-                    //     location.reload();
-                    // }else
-                    // {
-                    //     var userdata = data.data;
-                    //      var price = data.price;
-                    //     payment(userdata , price);
-                 
-                    // }
-
-                     var userdata = data.data;
-                         var price = data.price;
-                        payment(userdata , price);
-                  
-                } else {
-                    alert(data.msg);
-                }
-            }
-        });
+    if(!checkFields) {
+        return;
     }
+
+    var formEl = document.getElementById('register__form');
+    var ref_name = $('#ref_name_hidden').val();
+    var ref_mobile = $('#ref_mobile_hidden').val();
+    var membership_id = $('input[name="membership_plan"]:checked').data('id');
+    var formData = new FormData(formEl);
+    formData.append('ref_name', ref_name);
+    formData.append('ref_mobile', ref_mobile);
+    formData.append('membership_id', membership_id);
+    formData.append('save_mode', openPaymentAfterSave ? 'pay' : 'draft');
+
+    var $saveBtn = $('#save-draft-btn');
+    var $payBtn = $('#rzp-button1');
+    $saveBtn.prop('disabled', true);
+    $payBtn.prop('disabled', true);
+    if (openPaymentAfterSave) {
+        $payBtn.text('Please wait...');
+    } else {
+        $saveBtn.text('Saving...');
+    }
+
+    $.ajax({
+        type: "POST",
+        url: $('#register__form').attr('action'),
+        data: formData,
+        cache: false,
+        contentType: false,
+        processData: false,
+        dataType: "json",
+        success: function(data) {
+            if(data.status == true) {
+                if (data.user_id) {
+                    $('#saved_user_id').val(data.user_id);
+                }
+                $('#save_draft_alert').html(
+                    '<div class="relative p-4 border border-green-500 rounded text-green-700 bg-green-50 font-semibold shadow-md my-2 text-left" role="alert">' +
+                    data.msg +
+                    '</div>'
+                );
+                if (openPaymentAfterSave) {
+                    payment(data.data, data.price, data.user_id);
+                }
+            } else {
+                $('#save_draft_alert').html(
+                    '<div class="relative p-4 border border-red-500 rounded text-red-700 bg-red-50 font-semibold shadow-md my-2 text-left" role="alert">' +
+                    data.msg +
+                    '</div>'
+                );
+                alert(data.msg);
+            }
+        },
+        error: function() {
+            alert('Something went wrong while saving your form. Please try again.');
+        },
+        complete: function() {
+            $saveBtn.prop('disabled', false).text('Save');
+            $payBtn.prop('disabled', false).text('Submit & Pay');
+        }
+    });
+}
+
+$("#save-draft-btn").click(function(event) {
+    event.preventDefault();
+    saveRegistrationData(false);
+});
+
+$("#register__form").submit(function(event) {
+    event.preventDefault();
+    saveRegistrationData(true);
 });
 
 
-function payment(userdata , price) {
+function payment(userdata, price, savedUserId) {
     var amount = price * 100;
     var membership_price = $('input[name=membership_plan]:checked', '#register__form').val();
     var ref_name = $('#ref_name_hidden').val();
@@ -340,21 +362,20 @@ function payment(userdata , price) {
     var membership_id = $('input[name="membership_plan"]:checked').data('id');
 
     var options = {
-        "key": "<?php echo get_settings('key'); ?>", // Enter the Key ID generated from the Dashboard
-        // "key": "rzp_test_jXPlngy52RU2Ty", 
-        // "amount": 100, // Amount is in currency subunits. Default currency is INR. Hence, 50000 refers to 50000 paise
+        "key": "<?php echo get_settings('key'); ?>",
         "amount": amount,
         "currency": "INR",
         "name": "RAKMA",
         "description": "Raj. Adhikari Karamchari Minority Association",
         "image": "<?php echo base_url('/uploads/') ?><?php echo get_settings('logo'); ?>",
-        "id": "31", //This is a sample Order ID. Pass the `id` obtained in the response of Step 1
+        "id": "31",
         "handler": function(response) {
             var payment_id = response.razorpay_payment_id;
             $.ajax({
                 type: "POST",
                 url: '<?php echo base_url('/register/updatesucesspaymentstatus') ?>',
                 data: {
+                    user_id: savedUserId,
                     userdata: userdata,
                     payment_id: payment_id,
                     membership_id: membership_id,
@@ -365,10 +386,21 @@ function payment(userdata , price) {
                 },
                 dataType: "json",
                 success: function(data) {
-                    $('#register__form').remove();
+                    if (data.status == true) {
+                        $('#register__form').remove();
+                    }
                     $('#payment_alert').html(data.msg);
                 }
             });
+        },
+        "modal": {
+            "ondismiss": function() {
+                $('#save_draft_alert').html(
+                    '<div class="relative p-4 border border-yellow-500 rounded text-yellow-800 bg-yellow-50 font-semibold shadow-md my-2 text-left" role="alert">' +
+                    'Your registration details are saved. Membership is not allocated yet. If your payment was deducted, please provide your Payment ID to the admin for confirmation, or click "Submit &amp; Pay" to retry.' +
+                    '</div>'
+                );
+            }
         },
         "prefill": {
             "name": name,
@@ -381,7 +413,12 @@ function payment(userdata , price) {
     };
     var rzp1 = new Razorpay(options);
     rzp1.on('payment.failed', function(response) {
-        var payment_id = response.error.metadata.payment_id;
+        var payment_id = (response && response.error && response.error.metadata) ? response.error.metadata.payment_id : '';
+        $('#save_draft_alert').html(
+            '<div class="relative p-4 border border-red-500 rounded text-red-700 bg-red-50 font-semibold shadow-md my-2 text-left" role="alert">' +
+            'Payment was not completed' + (payment_id ? ' (Payment ID: ' + payment_id + ')' : '') + '. Your form data is saved — you can retry payment or contact admin.' +
+            '</div>'
+        );
     });
     rzp1.open();
 }

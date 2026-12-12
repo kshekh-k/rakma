@@ -105,7 +105,7 @@
 											</div>
 												
 											<div class="col-6 col-lg-4">
-												<p><b class="d-block">Date of Birth:</b><?php echo  date("d-m-Y", strtotime($row['dob'])); ?></p>
+												<p><b class="d-block">Date of Birth:</b><?php echo (!empty($row['dob']) && $row['dob'] != '0000-00-00') ? date("d-m-Y", strtotime($row['dob'])) : 'N/A'; ?></p>
 											</div>
 												
 												
@@ -202,6 +202,23 @@
 
                                               <h3 class="card-title pt-4">Membership Details</h3>
 
+                                            <?php if (empty($row['user_membership_id'])) {
+                                                $fullName = trim($row['first_name'] . ' ' . $row['middle_name'] . ' ' . $row['last_name']);
+                                                $selectedPlanId = !empty($row['membership_price']) ? (int) $row['membership_price'] : 0;
+                                            ?>
+                                            <div class="alert alert-warning d-flex justify-content-between align-items-center mb-3" role="alert">
+                                                <div>
+                                                    <strong>Membership Not Allocated Yet:</strong> Registration details are saved, but payment confirmation is pending.
+                                                </div>
+                                                <button
+                                                    type="button"
+                                                    class="btn btn-success btn-sm ml-3"
+                                                    onclick="openConfirmPaymentModal(<?php echo (int) $row['id']; ?>, <?php echo htmlspecialchars(json_encode($fullName), ENT_QUOTES, 'UTF-8'); ?>, <?php echo htmlspecialchars(json_encode($row['phone']), ENT_QUOTES, 'UTF-8'); ?>, <?php echo $selectedPlanId; ?>);"
+                                                >
+                                                    Confirm Payment
+                                                </button>
+                                            </div>
+                                            <?php } else { ?>
                                             <div class="row mb-3">
                                                 <div class="col-md-4">
                                                     <label><b>Current Plan:</b> <?php echo !empty($row['membership_name']) ? $row['membership_name'] : "N/A"; ?></label><br>
@@ -263,6 +280,7 @@
                                                     </label>
                                                 </div>
                                             </div>
+                                            <?php } ?>
 
                                             <h5 class="card-title pt-2">Membership History</h5>
                                             <table class="table table-striped table-bordered">

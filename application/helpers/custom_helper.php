@@ -476,52 +476,89 @@ if (!function_exists('countdata')) {
 	}
 }
 
-if (!function_exists('get_order')) {
-	function get_order($paymentID = '')
+if (!function_exists('verify_razorpay_payment')) {
+	function verify_razorpay_payment($paymentID = '')
 	{
+		$paymentID = trim((string) $paymentID);
+		if ($paymentID === '') {
+			return array(
+				'status' => false,
+				'data'   => null,
+				'error'  => 'Payment ID is required.',
+			);
+		}
+
 		$ci = get_instance();
 		$ci->db->select('*');
 		$ci->db->from('settings');
-		$ci->db->where('field_key' , 'key');
-		$query = $ci->db->get();
-		$data =  $query->row_array();
-		$key = $data['field_value'];
+		$ci->db->where('field_key', 'key');
+		$data = $ci->db->get()->row_array();
+		$key = isset($data['field_value']) ? $data['field_value'] : '';
 
 		$ci->db->select('*');
 		$ci->db->from('settings');
-		$ci->db->where('field_key' , 'secret_key');
-		$query = $ci->db->get();
-		$data1 =  $query->row_array();
-		$secret_key = $data1['field_value'];
+		$ci->db->where('field_key', 'secret_key');
+		$data1 = $ci->db->get()->row_array();
+		$secret_key = isset($data1['field_value']) ? $data1['field_value'] : '';
 
+		$ch = curl_init();
+		curl_setopt($ch, CURLOPT_URL, 'https://api.razorpay.com/v1/payments/' . rawurlencode($paymentID));
+		curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
+		curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'GET');
+		curl_setopt($ch, CURLOPT_USERPWD, $key . ':' . $secret_key);
 
-			$ch = curl_init();
+		$result = curl_exec($ch);
+		if (curl_errno($ch)) {
+			$err = curl_error($ch);
+			curl_close($ch);
+			return array(
+				'status' => false,
+				'data'   => null,
+				'error'  => 'Payment gateway connection error: ' . $err,
+			);
+		}
+		curl_close($ch);
 
-			curl_setopt($ch, CURLOPT_URL, 'https://api.razorpay.com/v1/payments/'.$paymentID);
-			curl_setopt($ch, CURLOPT_RETURNTRANSFER, 1);
-			curl_setopt($ch, CURLOPT_CUSTOMREQUEST, 'GET');
+		$res = json_decode($result, true);
+		if (!is_array($res)) {
+			return array(
+				'status' => false,
+				'data'   => null,
+				'error'  => 'Invalid response received from payment gateway.',
+			);
+		}
 
-			curl_setopt($ch, CURLOPT_USERPWD, $key. ':' . $secret_key);
+		if (isset($res['error'])) {
+			$desc = !empty($res['error']['description']) ? $res['error']['description'] : 'Invalid Payment ID.';
+			return array(
+				'status' => false,
+				'data'   => $res,
+				'error'  => $desc,
+			);
+		}
 
-			$result = curl_exec($ch);
-				if (curl_errno($ch)) {
-					  $return = false;
-					}else
-					{
-						$res = json_decode($result, true);
-						if (
-							isset($res['status']) &&
-							in_array($res['status'], ['authorized', 'captured'])
-						) {
-							$return = $res;
-						} else {
-							$return = false;
-						}
-					  
-					}
-					curl_close($ch);
-					return $return;
+		if (isset($res['status']) && in_array($res['status'], array('authorized', 'captured'), true)) {
+			return array(
+				'status' => true,
+				'data'   => $res,
+				'error'  => '',
+			);
+		}
 
+		$statusText = isset($res['status']) ? $res['status'] : 'unknown';
+		return array(
+			'status' => false,
+			'data'   => $res,
+			'error'  => 'Gateway payment status is "' . $statusText . '". Only authorized or captured payments can be confirmed.',
+		);
+	}
+}
+
+if (!function_exists('get_order')) {
+	function get_order($paymentID = '')
+	{
+		$verification = verify_razorpay_payment($paymentID);
+		return !empty($verification['status']) ? $verification['data'] : false;
 	}
 }
 

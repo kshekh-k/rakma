@@ -39,6 +39,91 @@ class User extends CI_Controller {
 		$this->load->view('admin/layout/footer');
 	}
 
+	public function pendingpayments()
+	{
+		$data = array();
+		$data['section_heading'] = 'Pending Payment Registrations';
+		$data['rows'] = $this->common->getPendingPaymentUsers();
+		$data['membership_plans'] = $this->common->getAllRecordsByFieldName(array('status' => '1'), 'membership', 'price ASC');
+		$this->load->view('admin/layout/header');
+		$this->load->view('admin/layout/sidebar');
+		$this->load->view('admin/users/pending_payments', $data);
+		$this->load->view('admin/layout/footer');
+	}
+
+	public function confirm_payment()
+	{
+		$output = array(
+			'status' => false,
+			'msg'    => '',
+		);
+
+		$user_id = isset($_POST['user_id']) ? (int) $_POST['user_id'] : 0;
+		$payment_id = isset($_POST['payment_id']) ? trim($_POST['payment_id']) : '';
+		$plan_id = isset($_POST['membership_plan_id']) ? (int) $_POST['membership_plan_id'] : 0;
+
+		if ($user_id <= 0 || $payment_id === '') {
+			$output['msg'] = 'User ID and Payment ID are required.';
+			echo json_encode($output);
+			return;
+		}
+
+		$user = $this->common->getSingleRecordByFieldName(array('id' => $user_id, 'role' => 'User'), 'users');
+		if (!$user) {
+			$output['msg'] = 'Member record not found.';
+			echo json_encode($output);
+			return;
+		}
+
+		if ((int) $user['membership_id'] > 0) {
+			$output['msg'] = 'Membership is already allocated for this member.';
+			echo json_encode($output);
+			return;
+		}
+
+		if ($plan_id <= 0) {
+			$plan_id = (int) $user['membership_price'];
+		}
+
+		if ($plan_id <= 0) {
+			$output['msg'] = 'Please select a membership plan.';
+			echo json_encode($output);
+			return;
+		}
+
+		$existingTxn = $this->common->getSingleRecordByFieldName(array('payment_id' => $payment_id), 'transaction');
+		if ($existingTxn) {
+			$output['msg'] = 'This Payment ID has already been processed.';
+			echo json_encode($output);
+			return;
+		}
+
+		$verification = verify_razorpay_payment($payment_id);
+		if (empty($verification['status'])) {
+			$output['msg'] = $verification['error'];
+			echo json_encode($output);
+			return;
+		}
+
+		$allocation = $this->common->allocate_membership_from_payment(
+			$user_id,
+			$plan_id,
+			$payment_id,
+			$verification['data']
+		);
+
+		if (!empty($allocation['status'])) {
+			$alertType = !empty($allocation['capture_warning']) ? 'alert-warning' : 'alert-success';
+			$this->session->set_flashdata('alert', '<div class="alert ' . $alertType . ' alert-dismissible" role="alert"><strong>Success!</strong> ' . htmlspecialchars($allocation['msg']) . ' <button type="button" class="close" data-dismiss="alert" aria-label="Close"><span aria-hidden="true">×</span></button></div>');
+			$output['status'] = true;
+			$output['msg'] = $allocation['msg'];
+		} else {
+			$output['msg'] = $allocation['msg'];
+		}
+
+		echo json_encode($output);
+	}
+
 	public function indexone()
 	{
 		$data = array();
@@ -371,6 +456,7 @@ class User extends CI_Controller {
 		$data['section_heading'] = 'Members Details';
 		$data['row'] = $this->common->getsingleUsersByCondtion(array('users.id' => $id));
 		$data['membership'] = $this->common->getallusermembership($id);
+		$data['membership_plans'] = $this->common->getAllRecordsByFieldName(array('status' => '1'), 'membership', 'price ASC');
 
 		/*echo '<pre>'; print_r($data); die;*/
 		
