@@ -269,6 +269,266 @@ public function insertdonation()
 		$this->load->view('site/layout/footer');
 	}
 
+	public function membershipupdate()
+	{
+		$data = array();
+		$data['title'] = 'membership-update';
+		$this->load->view('site/layout/header');
+		$this->load->view('site/pages/membership-update', $data);
+		$this->load->view('site/layout/footer');
+	}
+
+	private function _build_member_update_view_data($userDetails, $updateSuccess = false)
+	{
+		$selectedDistrict = !empty($userDetails['district_name']) ? trim((string) $userDetails['district_name']) : trim((string) $userDetails['district']);
+		if (is_numeric($selectedDistrict)) {
+			$selectedDistrict = '';
+		}
+
+		$selectedOfficeDistrict = !empty($userDetails['office_district_name']) ? trim((string) $userDetails['office_district_name']) : trim((string) $userDetails['office_district']);
+		if (is_numeric($selectedOfficeDistrict)) {
+			$selectedOfficeDistrict = '';
+		}
+
+		$dobFormatted = '';
+		if (!empty($userDetails['dob']) && $userDetails['dob'] !== '0000-00-00' && strpos($userDetails['dob'], '0000-') !== 0) {
+			$ts = strtotime($userDetails['dob']);
+			if ($ts !== false) {
+				$dobFormatted = date('d-m-Y', $ts);
+			}
+		}
+
+		$planName = !empty($userDetails['membership_name']) ? $userDetails['membership_name'] : 'Active Member';
+		if (!empty($userDetails['m_type']) && $userDetails['m_type'] === 'Lifetime') {
+			$planName .= ' (Lifetime)';
+		}
+
+		return array(
+			'user'                     => $userDetails,
+			'district_list'            => get_rajasthan_districts(),
+			'departments'              => get_All_data(array('status' => '1'), 'department', 'name ASC'),
+			'services'                 => get_All_data(array('status' => '1'), 'service', 'name ASC'),
+			'selected_district'        => $selectedDistrict,
+			'selected_office_district' => $selectedOfficeDistrict,
+			'dob_formatted'            => $dobFormatted,
+			'plan_name'                => $planName,
+			'update_success'           => $updateSuccess,
+		);
+	}
+
+	public function checkmemberforupdate()
+	{
+		$output = array(
+			'status' => false,
+			'data'   => '',
+			'msg'    => '',
+		);
+
+		if (isset($_POST['mobile'])) {
+			$mobile = trim((string) $_POST['mobile']);
+			if ($mobile === '') {
+				$output['data'] = '<div class="relative p-4 border border-red-500 rounded text-red-700 bg-red-50 font-semibold shadow-md my-2" role="alert">Please enter your registered mobile number.</div>';
+			} elseif (!ctype_digit($mobile) || strlen($mobile) !== 10) {
+				$output['data'] = '<div class="relative p-4 border border-red-500 rounded text-red-700 bg-red-50 font-semibold shadow-md my-2" role="alert">Please enter a valid 10-digit registered mobile number.</div>';
+			} else {
+				$userDetails = $this->common->getsingleUsersByCondtion(array(
+					'users.phone'     => $mobile,
+					'users.role'      => 'User',
+					'users.verify !=' => '2',
+				));
+
+				if ($userDetails && ((int) $userDetails['membership_id'] === 0 || empty($userDetails['user_membership_id']))) {
+					$output['status'] = false;
+					$output['data'] = '<div class="relative p-4 border border-yellow-500 rounded text-yellow-800 bg-yellow-50 font-semibold shadow-md my-2" role="alert">Your registration is saved, but membership is not allocated yet because payment confirmation is pending. Please contact admin with your Payment ID.</div>';
+				} elseif ($userDetails) {
+					$this->session->set_userdata('member_update_user_id', (int) $userDetails['id']);
+					$this->session->set_userdata('member_update_phone', $userDetails['phone']);
+
+					$viewData = $this->_build_member_update_view_data($userDetails, false);
+					$output['status'] = true;
+					$output['data'] = $this->load->view('site/section/member-update-form', $viewData, true);
+				} else {
+					$output['data'] = '<div class="relative p-4 border border-red-500 rounded text-red-700 bg-red-50 font-semibold shadow-md my-2" role="alert">This Mobile number is not registered.</div>';
+				}
+			}
+		}
+
+		echo json_encode($output);
+	}
+
+	public function updatememberdetails()
+	{
+		$output = array(
+			'status' => false,
+			'data'   => '',
+			'msg'    => '',
+		);
+
+		$posted_user_id  = (int) $this->input->post('user_id');
+		$session_user_id = (int) $this->session->userdata('member_update_user_id');
+		$session_phone   = (string) $this->session->userdata('member_update_phone');
+
+		if ($posted_user_id <= 0 || $session_user_id !== $posted_user_id) {
+			$output['msg'] = '<div class="relative p-4 border border-red-500 rounded text-red-700 bg-red-50 font-semibold shadow-md my-2" role="alert">Session expired or invalid request. Please search with your mobile number again.</div>';
+			echo json_encode($output);
+			return;
+		}
+
+		$existingUser = $this->common->getSingleRecordByFieldName(
+			array('id' => $posted_user_id, 'role' => 'User', 'verify !=' => '2'),
+			'users'
+		);
+
+		if (!$existingUser || (int) $existingUser['membership_id'] <= 0 || ($session_phone !== '' && $existingUser['phone'] !== $session_phone)) {
+			$output['msg'] = '<div class="relative p-4 border border-red-500 rounded text-red-700 bg-red-50 font-semibold shadow-md my-2" role="alert">Member record not found or not eligible for update.</div>';
+			echo json_encode($output);
+			return;
+		}
+
+		$_POST = sanitize_member_identity_fields($_POST);
+
+		$firstName         = isset($_POST['first_name']) ? trim((string) $_POST['first_name']) : '';
+		$middleName        = isset($_POST['middle_name']) ? trim((string) $_POST['middle_name']) : '';
+		$lastName          = isset($_POST['last_name']) ? trim((string) $_POST['last_name']) : '';
+		$fatherHusbandName = isset($_POST['father_husband_name']) ? trim((string) $_POST['father_husband_name']) : '';
+		$email             = isset($_POST['email']) ? trim((string) $_POST['email']) : '';
+		$dobRaw            = isset($_POST['dob']) ? trim((string) $_POST['dob']) : '';
+		$gender            = isset($_POST['gender']) ? trim((string) $_POST['gender']) : '';
+		$marriedStatus     = isset($_POST['married_status']) ? trim((string) $_POST['married_status']) : '';
+		$address           = isset($_POST['address']) ? trim((string) $_POST['address']) : '';
+		$city              = isset($_POST['city']) ? trim((string) $_POST['city']) : '';
+		$district          = isset($_POST['district']) ? trim((string) $_POST['district']) : '';
+		$postName          = isset($_POST['post_name']) ? trim((string) $_POST['post_name']) : '';
+		$department        = isset($_POST['name_of_diparment']) ? trim((string) $_POST['name_of_diparment']) : '';
+		$serviceCategory   = isset($_POST['service_category']) ? trim((string) $_POST['service_category']) : '';
+		$postType          = isset($_POST['post_type']) ? trim((string) $_POST['post_type']) : '';
+		$serviceStatus     = isset($_POST['service_status']) ? trim((string) $_POST['service_status']) : '';
+		$officeAddress     = isset($_POST['office_address']) ? trim((string) $_POST['office_address']) : '';
+		$officeCity        = isset($_POST['office_city']) ? trim((string) $_POST['office_city']) : '';
+		$officeDistrict    = isset($_POST['office_district']) ? trim((string) $_POST['office_district']) : '';
+
+		$errors = array();
+		if ($firstName === '') {
+			$errors[] = 'First Name is required.';
+		}
+		if ($fatherHusbandName === '') {
+			$errors[] = 'Father/Husband Name is required.';
+		}
+		if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
+			$errors[] = 'Please enter a valid Email address.';
+		}
+		if (!in_array($gender, array('Male', 'Female'), true)) {
+			$errors[] = 'Please select a valid Gender.';
+		}
+		if (!in_array($marriedStatus, array('Single', 'Married'), true)) {
+			$errors[] = 'Please select a valid Marital Status.';
+		}
+		if ($district === '') {
+			$errors[] = 'Home District is required.';
+		}
+		if ($postName === '') {
+			$errors[] = 'Post Name is required.';
+		}
+		if ($department === '') {
+			$errors[] = 'Name of Department is required.';
+		}
+		if (!in_array($postType, array('Gazetted', 'Non-Gazetted'), true)) {
+			$errors[] = 'Please select a valid Post Type.';
+		}
+		if (!in_array($serviceStatus, array('In Service', 'Retired/Ex-Service'), true)) {
+			$errors[] = 'Please select a valid Service Status.';
+		}
+		if ($officeDistrict === '') {
+			$errors[] = 'Office District is required.';
+		}
+
+		$dob = '0000-00-00';
+		if ($dobRaw !== '') {
+			$dobNormalized = str_replace('/', '-', $dobRaw);
+			$parsedDate = DateTime::createFromFormat('d-m-Y', $dobNormalized);
+			if (!$parsedDate || $parsedDate->format('d-m-Y') !== $dobNormalized) {
+				$parsedDate = DateTime::createFromFormat('Y-m-d', $dobNormalized);
+			}
+			if ($parsedDate) {
+				$dob = $parsedDate->format('Y-m-d');
+			} else {
+				$errors[] = 'Please enter a valid Date of Birth (DD-MM-YYYY).';
+			}
+		}
+
+		if (!empty($errors)) {
+			$output['msg'] = '<div class="relative p-4 border border-red-500 rounded text-red-700 bg-red-50 font-semibold shadow-md my-2 text-left" role="alert">' . implode('<br>', array_map('htmlspecialchars', $errors)) . '</div>';
+			echo json_encode($output);
+			return;
+		}
+
+		$image = $existingUser['image'];
+		if (isset($_FILES['image']['name']) && !empty($_FILES['image']['name'])) {
+			$imageStatus = do_upload('image', 'gif|jpg|png|jpeg');
+			if (isset($imageStatus['error']) && !empty($imageStatus['error'])) {
+				$output['msg'] = '<div class="relative p-4 border border-red-500 rounded text-red-700 bg-red-50 font-semibold shadow-md my-2 text-left" role="alert">' . $imageStatus['error'] . '</div>';
+				echo json_encode($output);
+				return;
+			}
+
+			$image = $imageStatus['upload_data']['file_name'];
+			$source_path = FCPATH . 'uploads/' . $image;
+			$target_path = FCPATH . 'uploads/';
+			$config_manip = array(
+				'image_library'  => 'gd2',
+				'source_image'   => $source_path,
+				'new_image'      => $target_path,
+				'maintain_ratio' => false,
+				'width'          => 400,
+				'height'         => 400,
+			);
+			$this->load->library('image_lib', $config_manip);
+			$this->image_lib->resize();
+			$this->image_lib->clear();
+		}
+
+		// Mobile number (phone) is intentionally excluded; only admin can modify mobile numbers.
+		$updateData = array(
+			'first_name'          => $firstName,
+			'middle_name'         => $middleName,
+			'last_name'           => $lastName,
+			'father_husband_name' => $fatherHusbandName,
+			'email'               => $email,
+			'dob'                 => $dob,
+			'gender'              => $gender,
+			'married_status'      => $marriedStatus,
+			'address'             => $address,
+			'city'                => $city,
+			'district'            => $district,
+			'state'               => '1',
+			'post_name'           => $postName,
+			'name_of_diparment'   => $department,
+			'service_category'    => $serviceCategory,
+			'post_type'           => $postType,
+			'service_status'      => $serviceStatus,
+			'office_address'      => $officeAddress,
+			'office_city'         => $officeCity,
+			'office_district'     => $officeDistrict,
+			'office_state'        => '1',
+			'image'               => $image,
+		);
+
+		$this->common->update($posted_user_id, $updateData, 'users');
+
+		$updatedDetails = $this->common->getsingleUsersByCondtion(array(
+			'users.id'        => $posted_user_id,
+			'users.role'      => 'User',
+			'users.verify !=' => '2',
+		));
+
+		$viewData = $this->_build_member_update_view_data($updatedDetails, true);
+		$output['status'] = true;
+		$output['msg'] = '<div class="relative p-4 border border-green-500 rounded text-green-700 bg-green-50 font-semibold shadow-md my-2 text-left" role="alert">Your membership details have been updated successfully.</div>';
+		$output['data'] = $this->load->view('site/section/member-update-form', $viewData, true);
+
+		echo json_encode($output);
+	}
+
 
 public function checkmembershipalredy()
 	{

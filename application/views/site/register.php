@@ -49,6 +49,9 @@
                             <span class="text-gray-400 mx-1">|</span>
                             <a href="<?php echo base_url('/page/membershipupgrade') ?>"
                                 class="text-blue-600 hover:text-secondary underline font-semibold">Upgrade Membership</a>
+                            <span class="text-gray-400 mx-1">|</span>
+                            <a href="<?php echo base_url('/page/membershipupdate') ?>"
+                                class="text-blue-600 hover:text-secondary underline font-semibold">Update Details</a>
                         </p>
                         <div id="ref_alert"></div>
                     </div>

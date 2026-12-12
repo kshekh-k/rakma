@@ -315,6 +315,10 @@
                                         class="text-white block md:px-4 py-2 md:text-sm md:text-gray-700 md:hover:bg-blues md:hover:text-white font-semibold"
                                         role="menuitem">Upgrade Membership</a>
 
+                                    <a href="<?php echo base_url('/page/membershipupdate'); ?>"
+                                        class="text-white block md:px-4 py-2 md:text-sm md:text-gray-700 md:hover:bg-blues md:hover:text-white font-semibold"
+                                        role="menuitem">Update Member Details</a>
+
                                     <!-- <a href="<?php  echo base_url('/page/mahasamitijoin'); ?>"
                                         class="text-white block md:px-4 py-2 md:text-sm md:text-gray-700 md:hover:bg-blues md:hover:text-white font-semibold"
                                         role="menuitem">Mahasamiti Form</a> -->

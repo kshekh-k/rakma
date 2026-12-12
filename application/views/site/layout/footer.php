@@ -121,6 +121,8 @@
                              class="text-gray-500 hover:text-secondary">Renew Membership</a></li>
                      <li><a href="<?php echo base_url('/page/membershipupgrade'); ?>"
                              class="text-gray-500 hover:text-secondary">Upgrade Membership</a></li>
+                     <li><a href="<?php echo base_url('/page/membershipupdate'); ?>"
+                             class="text-gray-500 hover:text-secondary">Update Member Details</a></li>
                      <!-- <li><a href="<?php echo base_url('/page/mahasamitijoin'); ?>"  class="text-gray-500 hover:text-secondary" >Mahasamiti Form</a></li> -->
                      <li><a href="<?php echo base_url('/page/ourmember'); ?>"
                              class="text-gray-500 hover:text-secondary">Members List</a></li>
