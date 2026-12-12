@@ -19,7 +19,8 @@ class Dashboard extends CI_Controller {
 		$data['active_members_count'] = count($this->common->getUsers());
 		$data['lifetime_members_count'] = count($this->common->getlifetimeUsers());
 		$data['expired_members_count'] = count($this->common->getExpiredUsers());
-		$data['total_members_count'] = countdata('users', array('role' => 'User'));
+		$data['pending_payment_count'] = $this->common->countPendingPaymentUsers();
+		$data['total_members_count'] = countdata('users', array('role' => 'User', 'membership_id >' => 0));
 		
 
 		$this->load->view('admin/layout/header' , $data);

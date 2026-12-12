@@ -291,6 +291,114 @@ $('#lifetimemember_st__confirm').on('click', '#lifetimemember__st_confirm_btn', 
 
 
 
+<div class="modal fade" id="confirmPaymentModal" tabindex="-1" role="dialog" aria-labelledby="confirmPaymentModalLabel">
+    <div class="modal-dialog modal-dialog-centered" role="document">
+        <div class="modal-content">
+            <div class="modal-header">
+                <h4 class="modal-title" id="confirmPaymentModalLabel">Confirm Payment &amp; Allocate Membership</h4>
+                <button type="button" class="close" data-dismiss="modal" aria-label="Close">
+                    <span aria-hidden="true">&times;</span>
+                </button>
+            </div>
+            <form id="confirm_payment_form">
+                <div class="modal-body">
+                    <input type="hidden" id="cp_user_id" name="user_id" value="">
+                    <div id="cp_alert"></div>
+                    <div class="form-group">
+                        <label><strong>Member:</strong></label>
+                        <p id="cp_member_info" class="form-control-plaintext mb-0"></p>
+                    </div>
+                    <div class="form-group">
+                        <label for="cp_membership_plan_id"><strong>Membership Plan</strong></label>
+                        <select class="form-control" id="cp_membership_plan_id" name="membership_plan_id" required>
+                            <option value="">Select Membership Plan</option>
+                            <?php
+                            $modalPlans = get_All_data(array('status' => '1'), 'membership', 'price ASC');
+                            if (!empty($modalPlans)) {
+                                foreach ($modalPlans as $planItem) {
+                            ?>
+                                <option value="<?php echo (int) $planItem['id']; ?>">
+                                    <?php echo htmlspecialchars($planItem['name']); ?> (&#x20B9;<?php echo htmlspecialchars($planItem['price']); ?>)
+                                </option>
+                            <?php
+                                }
+                            }
+                            ?>
+                        </select>
+                    </div>
+                    <div class="form-group">
+                        <label for="cp_payment_id"><strong>Payment ID (from Payment Gateway)</strong></label>
+                        <input type="text" class="form-control" id="cp_payment_id" name="payment_id" placeholder="e.g. pay_XXXXXXXXXXXXXX" required>
+                        <small class="form-text text-muted">Enter the Payment ID from Razorpay Dashboard to verify payment and allocate membership.</small>
+                    </div>
+                </div>
+                <div class="modal-footer">
+                    <button type="submit" id="cp_submit_btn" class="btn btn-success">Verify &amp; Allocate Membership</button>
+                    <button type="button" class="btn btn-danger" data-dismiss="modal">Cancel</button>
+                </div>
+            </form>
+        </div>
+    </div>
+</div>
+
+<script type="text/javascript">
+    function openConfirmPaymentModal(userId, memberName, memberPhone, planId) {
+        $('#cp_alert').empty();
+        $('#cp_user_id').val(userId);
+        $('#cp_member_info').text(memberName + ' (' + memberPhone + ')');
+        $('#cp_payment_id').val('');
+        if (planId) {
+            $('#cp_membership_plan_id').val(String(planId));
+        } else {
+            $('#cp_membership_plan_id').val('');
+        }
+        $('#confirmPaymentModal').modal('show');
+    }
+
+    $('#confirm_payment_form').on('submit', function(e) {
+        e.preventDefault();
+        var paymentId = $.trim($('#cp_payment_id').val());
+        var planId = $('#cp_membership_plan_id').val();
+        if (!paymentId) {
+            $('#cp_alert').html('<div class="alert alert-danger">Please enter Payment ID.</div>');
+            return;
+        }
+        if (!planId) {
+            $('#cp_alert').html('<div class="alert alert-danger">Please select a membership plan.</div>');
+            return;
+        }
+
+        var $btn = $('#cp_submit_btn');
+        $btn.prop('disabled', true).text('Verifying...');
+        $('#cp_alert').empty();
+
+        $.ajax({
+            url: "<?php echo base_url('admin/user/confirm_payment'); ?>",
+            type: "POST",
+            data: {
+                user_id: $('#cp_user_id').val(),
+                payment_id: paymentId,
+                membership_plan_id: planId
+            },
+            dataType: "json",
+            success: function(result) {
+                if (result.status === true) {
+                    $('#confirmPaymentModal').modal('hide');
+                    location.reload();
+                } else {
+                    $('#cp_alert').html('<div class="alert alert-danger">' + (result.msg || 'Payment verification failed.') + '</div>');
+                }
+            },
+            error: function() {
+                $('#cp_alert').html('<div class="alert alert-danger">Server error while verifying payment. Please try again.</div>');
+            },
+            complete: function() {
+                $btn.prop('disabled', false).text('Verify & Allocate Membership');
+            }
+        });
+    });
+</script>
+
 </body>
 
 </html>

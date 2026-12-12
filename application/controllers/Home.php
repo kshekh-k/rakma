@@ -39,7 +39,8 @@ class Home extends CI_Controller {
 		$data['today_birthdays'] = $this->common->getAllUsersByCondtion(
 		    array(
 		        'MONTH(users.dob)' => $currentMonth, // Filter by current month
-		        'DAY(users.dob)' => $currentDay // Filter by current day
+		        'DAY(users.dob)' => $currentDay, // Filter by current day
+		        'users.membership_id >' => 0,
 		    )
 		);
 
@@ -105,7 +106,7 @@ public function cp()
 		
 			$user_data =  $this->common->getUsersforPDF($id);
 			//echo '<pre>'; print_r($user_data); die;
-			if ($user_data) {
+			if ($user_data && !empty($user_data['user_membership_id'])) {
 				$array = array(
 					'user' => $user_data,
 				);

@@ -77,6 +77,7 @@ class Export_model extends CI_Model {
                     $this->db->where($where);
                 }
                 $this->db->where('users.role !=' , 'Admin');
+                $this->db->where('users.membership_id >', 0);
 
                 $now = date('Y-m-d H:i:s');
                 if (!empty($membership_status)) {
@@ -165,6 +166,7 @@ class Export_model extends CI_Model {
                          $this->db->where($where);
                 }
                   $this->db->where('users.role !=' , 'Admin');
+                $this->db->where('users.membership_id >', 0);
                 $this->db->join('users as r', 'r.phone = users.ref_mobile', 'left');
                 $this->db->join('department', 'department.id = users.name_of_diparment', 'left');
                 $this->db->join('service', 'service.id = users.service_category', 'left');

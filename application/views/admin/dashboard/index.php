@@ -96,8 +96,21 @@ function formatNumber($num) {
                     <a href="<?php echo base_url('admin/user'); ?>">
                         <div class="card card-hover">
                             <div class="box bg-cyan text-center">
-                                <h3 class="font-light text-white"><?php echo !empty($total_members_count) ? $total_members_count : countdata('users' , array('role'=>'User')); ?></h3>
+                                <h3 class="font-light text-white"><?php echo !empty($total_members_count) ? $total_members_count : countdata('users' , array('role'=>'User', 'membership_id >' => 0)); ?></h3>
                                 <h6 class="text-white">Total Registered</h6>
+                            </div>
+                        </div>
+                    </a>
+                    </div>
+                    <!-- Column -->
+
+                    <!-- Column -->
+                    <div class="col-md-6 col-lg-3 col-xlg-3">
+                    <a href="<?php echo base_url('admin/user/pendingpayments'); ?>">
+                        <div class="card card-hover">
+                            <div class="box bg-warning text-center">
+                                <h3 class="font-light text-white"><?php echo !empty($pending_payment_count) ? $pending_payment_count : 0; ?></h3>
+                                <h6 class="text-white">Pending Payment</h6>
                             </div>
                         </div>
                     </a>

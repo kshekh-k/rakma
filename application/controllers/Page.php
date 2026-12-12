@@ -285,7 +285,10 @@ public function checkmembershipalredy()
 			{
 				$userDetails = $this->common->getsingleUsersByCondtion(array('users.phone'=> $_POST['mobile'] , 'users.verify !=' => '2'));
 				
-				if ($userDetails) {
+				if ($userDetails && empty($userDetails['user_membership_id'])) {
+					$output['status'] = true;
+					$output['data'] = '<div class="relative p-4 border border-yellow-500 rounded text-yellow-800 bg-yellow-50 font-semibold shadow-md my-2" role="alert">Your registration is saved, but membership is not allocated yet because payment confirmation is pending. Please contact admin with your Payment ID.</div>';
+				} elseif ($userDetails) {
 					$name = $userDetails['first_name'].' '.$userDetails['middle_name'].' '.$userDetails['last_name'];
 					$father_husband_name = $userDetails['father_husband_name'];
 					$post = $userDetails['post_type'];
@@ -619,7 +622,10 @@ public function updatemembership()
 					$userDetails = $this->common->getsingleUsersByCondtion(array('users.id' => $input, 'users.verify !=' => '2'));
 				}
 
-				if ($userDetails) {
+				if ($userDetails && empty($userDetails['user_membership_id'])) {
+					$output['status'] = true;
+					$output['data'] = '<div class="relative p-4 border border-yellow-500 rounded text-yellow-800 bg-yellow-50 font-semibold shadow-md my-2" role="alert">Your registration is saved, but membership is not allocated yet because payment confirmation is pending. Please contact admin with your Payment ID.</div>';
+				} elseif ($userDetails) {
 					// Get user_membership record
 					$user_membership = null;
 					if (!empty($userDetails['membership_id'])) {

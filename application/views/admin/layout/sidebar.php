@@ -22,6 +22,9 @@
 
                         <li class="sidebar-item <?php if($this->router->fetch_class() == 'user' && $this->router->fetch_method() == 'expiredmembers') {echo 'selected';} ?>"> <a class="sidebar-link waves-effect waves-dark sidebar-link" href="<?php echo base_url('/admin/user/expiredmembers') ?>" aria-expanded="false"><i class="fas fa-user-times"></i> <span class="hide-menu">Expired Members</span></a></li>
 
+                        <?php $pendingPayCount = countdata('users', array('role' => 'User', 'membership_id' => 0, 'verify !=' => '2')); ?>
+                        <li class="sidebar-item <?php if($this->router->fetch_class() == 'user' && $this->router->fetch_method() == 'pendingpayments') {echo 'selected';} ?>"> <a class="sidebar-link waves-effect waves-dark sidebar-link" href="<?php echo base_url('/admin/user/pendingpayments') ?>" aria-expanded="false"><i class="fas fa-hourglass-half"></i> <span class="hide-menu">Pending Payment <?php if ($pendingPayCount > 0) { ?><span class="badge badge-pill badge-warning ml-1"><?php echo $pendingPayCount; ?></span><?php } ?></span></a></li>
+
 
                          <li class="sidebar-item <?php if($this->router->fetch_class() == 'user' && $this->router->fetch_method() == 'mahasamitiMembers') {echo 'selected';} ?>"> <a class="sidebar-link waves-effect waves-dark sidebar-link" href="<?php echo base_url('/admin/user/mahasamitiMembers') ?>" aria-expanded="false"><i class="fas fa-user-tie"></i> <span class="hide-menu">Mahasamiti Members</span></a></li>
 
